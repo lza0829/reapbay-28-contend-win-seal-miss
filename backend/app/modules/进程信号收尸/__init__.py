@@ -235,6 +235,23 @@ def 校验收尸(c: sqlite3.Connection, 进程号: str | None = None) -> dict:
             "ON p.进程号=l.僵尸进程号 WHERE p.态 != '已收'"
         ).fetchall()
     ]
+    # 题28：已收无封印（胜出对外成功却无在封/留痕封印）与孤封印（未已收却挂封印）
+    from app.modules import 胜出收号封印
+
+    已收无封印 = [
+        r["进程号"]
+        for r in c.execute(
+            "SELECT p.进程号 FROM 进程树 p WHERE p.态='已收' AND NOT EXISTS ("
+            "SELECT 1 FROM 胜出收号封印表 s WHERE s.子号=p.进程号)"
+        ).fetchall()
+    ]
+    孤封印 = [
+        r["子号"]
+        for r in c.execute(
+            "SELECT s.子号 FROM 胜出收号封印表 s JOIN 进程树 p "
+            "ON p.进程号=s.子号 WHERE s.状态='在封' AND p.态 != '已收'"
+        ).fetchall()
+    ]
     valid = (
         len(幽灵) == 0
         and len(多队) == 0
@@ -242,6 +259,8 @@ def 校验收尸(c: sqlite3.Connection, 进程号: str | None = None) -> dict:
         and len(已收无账) == 0
         and len(待收挂账) == 0
         and len(孤戳) == 0
+        and len(已收无封印) == 0
+        and len(孤封印) == 0
     )
     out = {
         "valid": valid,
@@ -258,11 +277,14 @@ def 校验收尸(c: sqlite3.Connection, 进程号: str | None = None) -> dict:
         "已收无有效账": 已收无账,
         "待收僵尸挂账": 待收挂账,
         "孤租约戳": 孤戳,
+        "已收无封印": 已收无封印,
+        "孤封印": 孤封印,
         "核对位": {
             "有效收号恒一": len(双收) == 0,
             "态清与账同票": len(已收无账) == 0 and len(待收挂账) == 0,
             "队列与态同票": len(幽灵) == 0 and len(多队) == 0,
             "租约与态同票": len(孤戳) == 0,
+            "封印与胜出同票": len(已收无封印) == 0 and len(孤封印) == 0,
         },
     }
     if 进程号:
@@ -295,7 +317,7 @@ def 演示复位(c: sqlite3.Connection) -> dict:
     初始化(c)
     if c.in_transaction:
         c.commit()
-    for t in ("收尸账", "争收租约", "收割队列", "退出账", "信号廊"):
+    for t in ("收尸账", "争收租约", "收割队列", "退出账", "信号廊", "胜出收号封印表"):
         c.execute(f"DELETE FROM {t}")
     c.execute("DELETE FROM 进程树 WHERE 进程号 != '1'")
     c.execute(

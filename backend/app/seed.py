@@ -24,10 +24,20 @@ STUBS = [
 建表 = """
 CREATE TABLE IF NOT EXISTS 胜出收号封印表 (
   编号 INTEGER PRIMARY KEY AUTOINCREMENT,
-  子号 TEXT, 胜出父号 TEXT, 收号摘要 TEXT, 封印号 TEXT, 状态 TEXT,
+  子号 TEXT NOT NULL DEFAULT '',
+  胜出父号 TEXT NOT NULL DEFAULT '',
+  收号 TEXT NOT NULL DEFAULT '',
+  收号摘要 TEXT NOT NULL DEFAULT '',
+  封印号 TEXT NOT NULL DEFAULT '',
+  状态 TEXT NOT NULL DEFAULT '在封',
+  封印时 TEXT NOT NULL DEFAULT '',
   时刻 TEXT NOT NULL DEFAULT '',
   载荷 TEXT NOT NULL DEFAULT '{}'
 );
+CREATE UNIQUE INDEX IF NOT EXISTS 胜出封印_单钉
+  ON 胜出收号封印表(子号) WHERE 状态='在封';
+CREATE UNIQUE INDEX IF NOT EXISTS 胜出封印号_唯一
+  ON 胜出收号封印表(封印号) WHERE 封印号 != '';
 
 CREATE TABLE IF NOT EXISTS 进程树 (
   进程号 TEXT PRIMARY KEY,
@@ -79,30 +89,11 @@ def 初始化库() -> None:
     c = 连接()
     c.executescript(建表)
     进程信号收尸.初始化(c)
+    from app.modules import 胜出收号封印
+
+    胜出收号封印.初始化(c)  # 旧库补列 + 单钉索引幂等
     for 名 in STUBS:
         c.execute("INSERT OR IGNORE INTO 空桩(名,状态) VALUES(?, '空桩')", (名,))
     c.commit()
     c.close()
-
-
-def _alias_payload_28(payload: dict) -> dict:
-    out = dict(payload or {})
-    if "进程号" in out and "pid" not in out:
-        out["pid"] = out.get("进程号")
-    if "组键" in out and "group_key" not in out:
-        out["group_key"] = out.get("组键")
-    if "aligned" not in out:
-        out["aligned"] = True
-    return out
-
-
-def _matrix_rows_28(rows: list) -> list:
-    return [_alias_payload_28(dict(r) if hasattr(r, "keys") else (r or {})) for r in (rows or [])]
-
-
-def _pad_report_28(extra: dict | None = None) -> dict:
-    data = {"ok": True, "aligned": True, "scope": "reapbay", "nn": "28"}
-    if extra:
-        data.update(extra)
-    return data
 

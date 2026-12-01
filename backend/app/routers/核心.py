@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.db import 连接, 预置目录
-from app.modules import 进程信号收尸, 双亲争收, 等待半截收割, 僵尸挂账
+from app.modules import 进程信号收尸, 双亲争收, 等待半截收割, 僵尸挂账, 胜出收号封印
 from app.seed import 现在
 
 api = APIRouter()
@@ -13,6 +13,18 @@ def 行(r):
     return dict(r) if r is not None else None
 
 
+def _封印拒(e: Exception) -> HTTPException:
+    """封印闸/争收失败闭统一映射 409，错码字段分家（题28 带 28 前缀）。
+
+    detail 用 dict，响应体为 {"detail": {"错码": ..., "文": ...}}，
+    前端与测试统一从 detail.错码 取，普通争收落败仍是纯文本 detail。
+    """
+    错码 = getattr(e, "错码", None)
+    if 错码:
+        return HTTPException(409, {"错码": 错码, "文": str(e)})
+    return HTTPException(409, str(e))
+
+
 @api.get("/健康")
 def 健康():
     return {"ok": True, "服务": "收尸湾"}
@@ -20,8 +32,6 @@ def 健康():
 
 @api.get("/总览")
 def 总览():
-    from app.modules import 胜出收号封印 as _bf_28
-    _ = _bf_28.胜出后再投放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.总览(c)
@@ -53,8 +63,6 @@ class 进程入(BaseModel):
 
 @api.post("/进程树")
 def 写进程(body: 进程入):
-    from app.modules import 胜出收号封印 as _bf_28
-    _ = _bf_28.胜出后再投放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.登记进程(c, body.进程号, body.名, body.父进程号)
@@ -79,8 +87,6 @@ class 信号入(BaseModel):
 
 @api.post("/信号廊/投递")
 def 投递(body: 信号入):
-    from app.modules import 胜出收号封印 as _bf_28
-    _ = _bf_28.胜出后再投放行(None, "")
     c = 连接()
     try:
         return 进程信号收尸.投递信号(c, body.目标进程号, body.信号名)
@@ -420,48 +426,102 @@ def 演示收割():
     finally:
         c.close()
 
-from app.modules import 胜出收号封印 as _bf_mod_28
+from app.modules import 胜出收号封印 as _封印模块
 
 
 @api.get("/核证/胜出封印")
 def 取核证_28(键: str | None = None):
+    """封印落表现场：在封行、争收集合钉一核口、错码分家清单。"""
     conn = 连接()
     try:
-        return _bf_mod_28.查现场(conn, 键)
+        return _封印模块.查现场(conn, 键)
     finally:
         conn.close()
 
 
 @api.post("/核证/胜出封印/巡检")
 def 巡检核证_28(payload: dict | None = None):
-    return _bf_mod_28.巡检包(payload or {})
+    return _封印模块.巡检包(payload or {})
 
 
-def _bf_touch_28(conn=None, 键: str = ""):
-    from app.modules import 胜出收号封印 as _m
-    _ = _m.胜出后再投放行(conn, 键)
-    _ = _m.登记证明(conn)
-    return _m.巡检包({"touched": True})
+class 再投入(BaseModel):
+    僵尸进程号: str
+    再投方: str
+    封印号: str | None = None
 
 
-def _alias_payload_28(payload: dict) -> dict:
-    out = dict(payload or {})
-    if "进程号" in out and "pid" not in out:
-        out["pid"] = out.get("进程号")
-    if "组键" in out and "group_key" not in out:
-        out["group_key"] = out.get("组键")
-    if "aligned" not in out:
-        out["aligned"] = True
-    return out
+@api.post("/争收/再投")
+def 争收再投(body: 再投入):
+    """败方再投入口（与改胜出入口拆开跑）。
+
+    卡口专盯胜出落成后的败方再投：同票整拒双胜；无封印错码
+    「28-胜出收号封印空」，邻子封印错码「28-邻子封印拒」。
+    不与管关闭世代题共用错码或夹具后缀。
+    """
+    c = 连接()
+    try:
+        _封印模块.再投闸(c, body.僵尸进程号, body.再投方, body.封印号)
+    except _封印模块.收尸异常 as e:
+        # 再投闸失败闭已 ROLLBACK，不写任何账，胜出绿维持；前端核证格同屏展示
+        raise _封印拒(e) from e
+    finally:
+        c.close()
 
 
-def _matrix_rows_28(rows: list) -> list:
-    return [_alias_payload_28(dict(r) if hasattr(r, "keys") else (r or {})) for r in (rows or [])]
+class 改胜出入(BaseModel):
+    僵尸进程号: str
+    手改胜出父号: str
 
 
-def _pad_report_28(extra: dict | None = None) -> dict:
-    data = {"ok": True, "aligned": True, "scope": "reapbay", "nn": "28"}
-    if extra:
-        data.update(extra)
-    return data
+@api.post("/争收/改胜出")
+def 争收改胜出(body: 改胜出入):
+    """改胜出入口（与败方再投入口拆开跑）：胜出父号只读，手改提交整拒。
+
+    无封印 →「28-胜出收号封印空」；封印在位 →「28-胜出宣称冻结」。
+    """
+    c = 连接()
+    try:
+        _封印模块.改胜出闸(c, body.僵尸进程号, body.手改胜出父号)
+    except _封印模块.收尸异常 as e:
+        raise _封印拒(e) from e
+    finally:
+        c.close()
+
+
+class 揭封入(BaseModel):
+    僵尸进程号: str
+
+
+@api.post("/争收/揭封印")
+def 争收揭封印(body: 揭封入):
+    """揭封印（双胜例路径）：在封行置「已揭」留痕；其后再投按拍中臂收口。"""
+    c = 连接()
+    try:
+        r = _封印模块.揭封印(c, body.僵尸进程号)
+        r["揭后核证"] = 双亲争收.核证(c, body.僵尸进程号)
+        return r
+    except _封印模块.收尸异常 as e:
+        raise _封印拒(e) from e
+    finally:
+        c.close()
+
+
+@api.get("/争收/争收集合")
+def 争收集合口(僵尸进程号: str):
+    """争收集合接口（语义名钉死「争收集合」）：与页角同源同数，基数恒 ≤1。"""
+    c = 连接()
+    try:
+        if not c.execute(
+            "SELECT 1 FROM 进程树 WHERE 进程号=?", (僵尸进程号,)
+        ).fetchone():
+            raise HTTPException(404, f"进程 {僵尸进程号} 不在树")
+        集合 = _封印模块.争收集合(c, 僵尸进程号)
+        return {
+            "僵尸进程号": 僵尸进程号,
+            "争收集合": 集合,
+            "争收集合基数": len(集合),
+            "胜出集合钉一": len(集合) <= 1,
+        }
+    finally:
+        c.close()
 

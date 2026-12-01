@@ -134,10 +134,96 @@ class 争收接口测试(unittest.TestCase):
         码, r = _请("POST", "/收尸账/收割", {"僵尸进程号": "717"})
         self.assertEqual(码, 200)
         self.assertTrue(r["胜出"])
-        
+
         码, 文 = _请("POST", "/收尸账/收割", {"僵尸进程号": "717"})
         self.assertEqual(码, 409)
         self.assertIn("争收落败", 文)
+
+    # —— 题28：胜出收号封印 ——
+
+    def test_08_单胜_胜出同票落封印_集合钉一(self):
+        _请("POST", "/争收/备尸", {"僵尸进程号": "730"})
+        码, r = _请("POST", "/争收", {"僵尸进程号": "730", "收割方": "9001"})
+        self.assertEqual(码, 200)
+        self.assertTrue(r["封印有无"])
+        self.assertTrue(r["封印号"].startswith("胜封"))
+        码, 核 = _请("GET", "/争收/核证?僵尸进程号=730")
+        self.assertEqual(码, 200)
+        self.assertTrue(核["封印有无"])
+        self.assertEqual(核["争收集合基数"], 1)
+        self.assertTrue(核["胜出徽"]["亮"])
+        self.assertFalse(核["胜出徽"]["双亮"])
+        self.assertEqual(核["收号摘要"], r["收号摘要"])
+        码, 口 = _请("GET", "/争收/争收集合?僵尸进程号=730")
+        self.assertEqual(码, 200)
+        self.assertEqual(口["争收集合基数"], 核["争收集合基数"])  # 页角同数
+        self.assertTrue(口["胜出集合钉一"])
+        码, 现场 = _请("GET", "/核证/胜出封印")
+        self.assertEqual(码, 200)
+        self.assertTrue(现场["胜出集合钉一"])
+        for 错 in 现场["错码分家"]:
+            self.assertTrue(错.startswith("28-"))  # 错码字段分家
+
+    def test_09_败方再投_整拒双胜_入口拆开(self):
+        _请("POST", "/争收/备尸", {"僵尸进程号": "731"})
+        _请("POST", "/争收", {"僵尸进程号": "731", "收割方": "9001"})
+        码, 文 = _请("POST", "/争收/再投", {"僵尸进程号": "731", "再投方": "9002"})
+        self.assertEqual(码, 409)
+        self.assertIn("28-同票整拒双胜", 文)
+        码, 核 = _请("GET", "/争收/核证?僵尸进程号=731")
+        self.assertEqual(核["争收集合基数"], 1)  # 不可跳二
+        self.assertFalse(核["胜出徽"]["双亮"])
+        # 改胜出入口独立：父号只读，整拒且亮宣称冻结
+        码, 文 = _请(
+            "POST",
+            "/争收/改胜出",
+            {"僵尸进程号": "731", "手改胜出父号": "9999"},
+        )
+        self.assertEqual(码, 409)
+        self.assertIn("28-胜出宣称冻结", 文)
+
+    def test_10_揭封印双胜例_再投亮封印空_不出双胜出(self):
+        _请("POST", "/争收/备尸", {"僵尸进程号": "735"})
+        _请("POST", "/争收", {"僵尸进程号": "735", "收割方": "9001"})
+        码, r = _请("POST", "/争收/揭封印", {"僵尸进程号": "735"})
+        self.assertEqual(码, 200)
+        self.assertEqual(r["状态"], "已揭")
+        码, 文 = _请("POST", "/争收/再投", {"僵尸进程号": "735", "再投方": "9002"})
+        self.assertEqual(码, 409)
+        self.assertIn("28-胜出收号封印空", 文)  # 错码胜出收号封印空
+        码, 核 = _请("GET", "/争收/核证?僵尸进程号=735")
+        self.assertEqual(核["争收集合基数"], 1)
+        self.assertFalse(核["胜出徽"]["双亮"])  # 双胜出不出、徽不双亮
+        self.assertEqual(核["胜出父号"], "9001")
+        # 无封印再投维持胜出绿
+        self.assertTrue(核["胜出徽"]["亮"])
+
+    def test_11_邻子封印贴来_串号停(self):
+        _请("POST", "/争收/备尸", {"僵尸进程号": "736"})
+        _请("POST", "/争收/备尸", {"僵尸进程号": "737"})
+        _, 胜 = _请("POST", "/争收", {"僵尸进程号": "736", "收割方": "9001"})
+        码, 文 = _请(
+            "POST",
+            "/争收/再投",
+            {"僵尸进程号": "737", "再投方": "9002", "封印号": 胜["封印号"]},
+        )
+        self.assertEqual(码, 409)
+        self.assertIn("28-邻子封印拒", 文)
+        _, 核 = _请("GET", "/争收/核证?僵尸进程号=737")
+        self.assertEqual(核["态"], "僵尸")
+        self.assertEqual(核["争收集合基数"], 0)
+
+    def test_12_半截封印_禁假胜出绿(self):
+        _请("POST", "/争收/备尸", {"僵尸进程号": "739"})
+        码, r = _请(
+            "POST", "/争收/半截", {"僵尸进程号": "739", "收割方": "9001"}
+        )
+        self.assertEqual(码, 200)
+        self.assertIn("故障注入", r["半截失败"])
+        self.assertEqual(r["拉起后核证"]["态"], "僵尸")
+        self.assertFalse(r["拉起后核证"]["封印有无"])
+        self.assertEqual(r["拉起后核证"]["争收集合基数"], 0)
+        self.assertFalse(r["拉起后核证"]["胜出徽"]["亮"])
 
 
 if __name__ == "__main__":
